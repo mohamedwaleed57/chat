@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Private Chat by ID</title>
+<style>
+  body{font-family: Arial, sans-serif;background:#f4f6f8;padding:20px;direction:rtl}
+  .wrap{max-width:720px;margin:0 auto;background:#fff;padding:16px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
+  h2{margin:0 0 12px}
+  .row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+  input[type="text"]{flex:1;padding:8px;border:1px solid #ddd;border-radius:8px}
+  button{padding:8px 12px;border-radius:8px;border:none;background:#0b93f6;color:#fff;cursor:pointer}
+  .messages{height:300px;overflow:auto;border:1px solid #eee;padding:8px;border-radius:8px;background:#fafafa}
+  .msg{margin:6px 0;padding:8px;border-radius:8px;max-width:75%}
+  .me{background:#dcf8c6;align-self:flex-end;margin-left:auto}
+  .other{background:#fff;border:1px solid #e6e6e6}
+  .notice{color:#888;font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>شات بالـID — افتح صفحة لكل ID</h2>
+
+    <!-- نحدد الID للصاحب الصفحة (مثلاً من المسار /user/0101) -->
+    <div class="row">
+      <label>صفحة صاحب ID: </label>
+      <input id="myId" type="text" placeholder="اكتب ID الصفحة (مثال: 0101001)" />
+      <button id="joinBtn">دخول بهوية</button>
+    </div>
+
+    <div class="row">
+      <input id="targetId" type="text" placeholder="أدخل ID المستلم" />
+      <input id="textInput" type="text" placeholder="اكتب الرسالة..." />
+      <button id="sendBtn">إرسال</button>
+    </div>
+
+    <div class="messages" id="msgs"></div>
+    <div class="notice" id="status">حالة: غير متصل</div>
+  </div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+
+  const myIdInput = document.getElementById('myId');
+  const joinBtn = document.getElementById('joinBtn');
+  const targetInput = document.getElementById('targetId');
+  const textInput = document.getElementById('textInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const msgs = document.getElementById('msgs');
+  const status = document.getElementById('status');
+
+  let myId = null;
+
+  socket.on('connect', () => {
+    status.textContent = "حالة: متصل بالسيرفر";
+  });
+  socket.on('disconnect', () => {
+    status.textContent = "حالة: غير متصل";
+  });
+
+  joinBtn.onclick = () => {
+    const id = myIdInput.value.trim();
+    if (!id) return alert('اكتب ID قبل ما تدخل');
+    myId = id;
+    socket.emit('register', id);
+    appendNotice(`🔐 دخلت كـ ${id}`);
+  };
+
+  sendBtn.onclick = () => {
+    const to = targetInput.value.trim();
+    const text = textInput.value.trim();
+    if (!myId) return alert('محتاج تدخل بالـ ID أولا');
+    if (!to) return alert('اكتب ID المستلم');
+    if (!text) return alert('اكتب رسالة');
+    // عرض محلي للمرسل
+    appendMessage(text, 'me', { to });
+    // إرسال للسيرفر
+    socket.emit('privateMessage', { to, text });
+    textInput.value = '';
+  };
+
+  socket.on('privateMessage', (payload) => {
+    // payload: { from, to, text, time }
+    const { from, text } = payload;
+    appendMessage(`${from}: ${text}`, 'other');
+  });
+
+  socket.on('delivered', (info) => {
+    appendNotice(`✔ تم توصيل الرسالة لـ ${info.to}`);
+  });
+
+  socket.on('notDelivered', (info) => {
+    appendNotice(`⚠ لم يتم توصيل الرسالة لـ ${info.to} — السبب: ${info.reason}`);
+  });
+
+  function appendMessage(text, cls, meta = {}) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (cls === 'me' ? 'me' : 'other');
+    d.textContent = text;
+    msgs.appendChild(d);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function appendNotice(text) {
+    const d = document.createElement('div');
+    d.className = 'notice';
+    d.textContent = text;
+    msgs.appendChild(d);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+</script>
+</body>
+</html>
